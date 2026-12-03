@@ -1,0 +1,524 @@
+{
+  "entities": {
+    "PublicProfile": {
+      "title": "PublicProfile",
+      "description": "Publicly visible non-PII profile information for travelers and senders.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "avatarUrl": { "type": "string", "maxLength": 500 },
+        "homeCity": { "type": "string", "maxLength": 80 },
+        "bio": { "type": "string", "maxLength": 300 },
+        "verificationStatus": { "type": "string", "enum": ["unverified", "pending", "verified", "rejected"] },
+        "idExpiryDate": { "type": "string", "maxLength": 10 },
+        "ratingAvg": { "type": "number" },
+        "reviewCount": { "type": "number" },
+        "completedDeliveries": { "type": "number" },
+        "preferredRole": { "type": "string", "enum": ["sender", "traveler"] },
+        "isPublic": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "avatarUrl",
+        "homeCity",
+        "bio",
+        "verificationStatus",
+        "ratingAvg",
+        "reviewCount",
+        "completedDeliveries",
+        "preferredRole",
+        "isPublic",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UserPrivate": {
+      "title": "UserPrivate",
+      "description": "Isolated PII and notification preferences accessible strictly to the owner or admin.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "maxLength": 160 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "address": { "type": "string", "maxLength": 200 },
+        "payoutMethod": { "type": "string", "maxLength": 120 },
+        "notifyRouteMatches": { "type": "boolean" },
+        "notifyStatusUpdates": { "type": "boolean" },
+        "notifyMessages": { "type": "boolean" },
+        "notifyEscrow": { "type": "boolean" },
+        "idExpiryNotifiedFor": { "type": "string", "maxLength": 10 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "uid",
+        "email",
+        "phone",
+        "address",
+        "payoutMethod",
+        "notifyRouteMatches",
+        "notifyStatusUpdates",
+        "notifyMessages",
+        "notifyEscrow",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Trusted administrator membership document.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "grantedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "grantedAt"]
+    },
+    "VerificationRequest": {
+      "title": "VerificationRequest",
+      "description": "Identity verification submission reviewed by platform administrators.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "documentType": { "type": "string", "enum": ["passport", "drivers_license", "national_id"] },
+        "documentLast4": { "type": "string", "minLength": 4, "maxLength": 4, "pattern": "^[a-zA-Z0-9]{4}$" },
+        "issuingCountry": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "documentExpiryDate": { "type": "string", "maxLength": 10 },
+        "documentFileName": { "type": "string", "maxLength": 160 },
+        "documentMimeType": { "type": "string", "enum": ["image/jpeg", "image/png", "application/pdf"] },
+        "documentDataUrl": { "type": "string", "maxLength": 920000 },
+        "selfieConfirmed": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "adminNote": { "type": "string", "maxLength": 250 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "userName",
+        "documentType",
+        "documentLast4",
+        "issuingCountry",
+        "selfieConfirmed",
+        "status",
+        "adminNote",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "TravelTrip": {
+      "title": "TravelTrip",
+      "description": "A traveler's published itinerary with available luggage capacity.",
+      "type": "object",
+      "properties": {
+        "travelerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "travelerName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "travelerAvatar": { "type": "string", "maxLength": 500 },
+        "travelerVerified": { "type": "boolean" },
+        "travelerRating": { "type": "number" },
+        "originCity": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "destinationCity": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "departureDate": { "type": "string", "minLength": 8, "maxLength": 32 },
+        "departureTime": { "type": "string", "minLength": 3, "maxLength": 20 },
+        "arrivalDate": { "type": "string", "minLength": 8, "maxLength": 32 },
+        "transportMode": { "type": "string", "enum": ["flight", "train", "drive"] },
+        "availableSpaceKg": { "type": "number" },
+        "pricePerKgUsd": { "type": "number" },
+        "pickupArea": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "notes": { "type": "string", "maxLength": 400 },
+        "status": { "type": "string", "enum": ["active", "full", "completed", "cancelled"] },
+        "visibility": { "type": "string", "enum": ["public", "private"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "travelerId",
+        "travelerName",
+        "travelerAvatar",
+        "travelerVerified",
+        "travelerRating",
+        "originCity",
+        "destinationCity",
+        "departureDate",
+        "departureTime",
+        "arrivalDate",
+        "transportMode",
+        "availableSpaceKg",
+        "pricePerKgUsd",
+        "pickupArea",
+        "notes",
+        "status",
+        "visibility",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PackageListing": {
+      "title": "PackageListing",
+      "description": "A sender's active parcel shipping request available for travelers to claim.",
+      "type": "object",
+      "properties": {
+        "senderId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "senderAvatar": { "type": "string", "maxLength": 500 },
+        "senderVerified": { "type": "boolean" },
+        "title": { "type": "string", "minLength": 3, "maxLength": 120 },
+        "category": { "type": "string", "enum": ["documents", "clothing", "family_care", "electronics", "gifts", "other"] },
+        "originCity": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "destinationCity": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "weightKg": { "type": "number" },
+        "dimensions": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "preferredPickupDate": { "type": "string", "minLength": 8, "maxLength": 32 },
+        "preferredPickupWindow": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "offeredFeeUsd": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 400 },
+        "status": { "type": "string", "enum": ["open", "matched", "cancelled"] },
+        "visibility": { "type": "string", "enum": ["public", "private"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "senderId",
+        "senderName",
+        "senderAvatar",
+        "senderVerified",
+        "title",
+        "category",
+        "originCity",
+        "destinationCity",
+        "weightKg",
+        "dimensions",
+        "preferredPickupDate",
+        "preferredPickupWindow",
+        "offeredFeeUsd",
+        "notes",
+        "status",
+        "visibility",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Delivery": {
+      "title": "Delivery",
+      "description": "Active or completed delivery contract with escrow state and live tracking.",
+      "type": "object",
+      "properties": {
+        "senderId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "travelerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "travelerName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "senderAvatar": { "type": "string", "maxLength": 500 },
+        "travelerAvatar": { "type": "string", "maxLength": 500 },
+        "tripId": { "type": "string", "maxLength": 128 },
+        "packageId": { "type": "string", "maxLength": 128 },
+        "packageTitle": { "type": "string", "minLength": 3, "maxLength": 120 },
+        "originCity": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "destinationCity": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "weightKg": { "type": "number" },
+        "pickupWindow": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "etaLabel": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "amountUsd": { "type": "number" },
+        "platformFeeUsd": { "type": "number" },
+        "travelerPayoutUsd": { "type": "number" },
+        "escrowStatus": { "type": "string", "enum": ["pending_funding", "funded_in_escrow", "released", "refunded", "disputed"] },
+        "escrowReference": { "type": "string", "minLength": 4, "maxLength": 64 },
+        "status": { "type": "string", "enum": ["requested", "accepted", "rejected", "picked_up", "in_transit", "arrived", "delivered", "completed", "cancelled", "disputed"] },
+        "currentLocation": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "progressPercent": { "type": "number" },
+        "lastCheckpointNote": { "type": "string", "maxLength": 240 },
+        "senderReviewed": { "type": "boolean" },
+        "travelerReviewed": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "senderId",
+        "travelerId",
+        "senderName",
+        "travelerName",
+        "senderAvatar",
+        "travelerAvatar",
+        "tripId",
+        "packageId",
+        "packageTitle",
+        "originCity",
+        "destinationCity",
+        "weightKg",
+        "pickupWindow",
+        "etaLabel",
+        "amountUsd",
+        "platformFeeUsd",
+        "travelerPayoutUsd",
+        "escrowStatus",
+        "escrowReference",
+        "status",
+        "currentLocation",
+        "progressPercent",
+        "lastCheckpointNote",
+        "senderReviewed",
+        "travelerReviewed",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Direct real-time coordination message scoped to a delivery contract.",
+      "type": "object",
+      "properties": {
+        "authorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "deliverySenderId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "deliveryTravelerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "text": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "authorId",
+        "authorName",
+        "deliverySenderId",
+        "deliveryTravelerId",
+        "text",
+        "createdAt"
+      ]
+    },
+    "TrackingCheckpoint": {
+      "title": "TrackingCheckpoint",
+      "description": "Timestamped parcel location checkpoint scoped to a delivery.",
+      "type": "object",
+      "properties": {
+        "actorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "deliverySenderId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "deliveryTravelerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "status": { "type": "string", "enum": ["requested", "accepted", "picked_up", "in_transit", "arrived", "delivered", "completed", "disputed", "cancelled", "rejected"] },
+        "location": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "note": { "type": "string", "maxLength": 240 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "actorId",
+        "deliverySenderId",
+        "deliveryTravelerId",
+        "status",
+        "location",
+        "note",
+        "createdAt"
+      ]
+    },
+    "Review": {
+      "title": "Review",
+      "description": "Rating and review left by a delivery participant after completion.",
+      "type": "object",
+      "properties": {
+        "deliveryId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reviewerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reviewerName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "revieweeId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "revieweeName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "roleReviewed": { "type": "string", "enum": ["traveler", "sender"] },
+        "rating": { "type": "number" },
+        "comment": { "type": "string", "minLength": 2, "maxLength": 500 },
+        "visibility": { "type": "string", "enum": ["public"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "deliveryId",
+        "reviewerId",
+        "reviewerName",
+        "revieweeId",
+        "revieweeName",
+        "roleReviewed",
+        "rating",
+        "comment",
+        "visibility",
+        "createdAt"
+      ]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "Real-time user notification for route matches, booking requests, and escrow updates.",
+      "type": "object",
+      "properties": {
+        "recipientId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "body": { "type": "string", "minLength": 2, "maxLength": 300 },
+        "type": { "type": "string", "enum": ["route_match", "booking_request", "status_update", "escrow_release", "message", "verification"] },
+        "relatedId": { "type": "string", "maxLength": 128 },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "recipientId",
+        "actorId",
+        "title",
+        "body",
+        "type",
+        "relatedId",
+        "read",
+        "createdAt"
+      ]
+    },
+    "DirectConversation": {
+      "title": "DirectConversation",
+      "description": "Direct messaging thread between a sender and a traveler for pre-booking inquiries and follow-ups.",
+      "type": "object",
+      "properties": {
+        "senderId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "travelerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "travelerName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "senderAvatar": { "type": "string", "maxLength": 500 },
+        "travelerAvatar": { "type": "string", "maxLength": 500 },
+        "contextType": { "type": "string", "enum": ["trip", "package", "general"] },
+        "contextId": { "type": "string", "maxLength": 128 },
+        "contextTitle": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "routeLabel": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "lastMessageText": { "type": "string", "maxLength": 300 },
+        "lastMessageSenderId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "senderId",
+        "travelerId",
+        "senderName",
+        "travelerName",
+        "senderAvatar",
+        "travelerAvatar",
+        "contextType",
+        "contextId",
+        "contextTitle",
+        "routeLabel",
+        "lastMessageText",
+        "lastMessageSenderId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "DirectMessage": {
+      "title": "DirectMessage",
+      "description": "Message within a direct sender-traveler conversation thread.",
+      "type": "object",
+      "properties": {
+        "authorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "conversationSenderId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "conversationTravelerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "text": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "authorId",
+        "authorName",
+        "conversationSenderId",
+        "conversationTravelerId",
+        "text",
+        "createdAt"
+      ]
+    },
+    "UserPresence": {
+      "title": "UserPresence",
+      "description": "Lightweight non-PII online and last-active status for idle/offline message email notifications.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "isOnline": { "type": "boolean" },
+        "lastActiveAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "isOnline", "lastActiveAt", "updatedAt"]
+    },
+    "EmailQueueItem": {
+      "title": "EmailQueueItem",
+      "description": "Transactional email queue item compatible with Firebase Trigger Email from Firestore extension.",
+      "type": "object",
+      "properties": {
+        "toUids": { "type": "array", "items": { "type": "string" } },
+        "to": { "type": "array", "items": { "type": "string" } },
+        "recipientId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "actorId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "emailType": { "type": "string", "enum": ["new_message", "id_expired"] },
+        "actionUrl": { "type": "string", "maxLength": 500 },
+        "message": {
+          "type": "object",
+          "properties": {
+            "subject": { "type": "string", "maxLength": 160 },
+            "text": { "type": "string", "maxLength": 2000 },
+            "html": { "type": "string", "maxLength": 8000 }
+          },
+          "required": ["subject", "text", "html"]
+        },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["toUids", "recipientId", "actorId", "emailType", "actionUrl", "message", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/publicProfiles/{userId}": {
+      "schema": { "$ref": "#/entities/PublicProfile" },
+      "description": "Non-PII public user profiles for marketplace discovery."
+    },
+    "/userPrivate/{userId}": {
+      "schema": { "$ref": "#/entities/UserPrivate" },
+      "description": "Strictly isolated private user PII and notification settings."
+    },
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Admin role allowlist."
+    },
+    "/verifications/{verificationId}": {
+      "schema": { "$ref": "#/entities/VerificationRequest" },
+      "description": "Identity verification submissions reviewed by admins."
+    },
+    "/trips/{tripId}": {
+      "schema": { "$ref": "#/entities/TravelTrip" },
+      "description": "Published traveler routes and spare luggage space."
+    },
+    "/packages/{packageId}": {
+      "schema": { "$ref": "#/entities/PackageListing" },
+      "description": "Active sender package shipping requests."
+    },
+    "/deliveries/{deliveryId}": {
+      "schema": { "$ref": "#/entities/Delivery" },
+      "description": "Booked delivery contracts, escrow states, and live parcel location."
+    },
+    "/deliveries/{deliveryId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Direct real-time chat messages between delivery participants."
+    },
+    "/deliveries/{deliveryId}/checkpoints/{checkpointId}": {
+      "schema": { "$ref": "#/entities/TrackingCheckpoint" },
+      "description": "Timestamped parcel location updates for a delivery."
+    },
+    "/reviews/{reviewId}": {
+      "schema": { "$ref": "#/entities/Review" },
+      "description": "Mutual ratings and reviews after completed deliveries."
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/Notification" },
+      "description": "Per-user real-time notifications."
+    },
+    "/conversations/{conversationId}": {
+      "schema": { "$ref": "#/entities/DirectConversation" },
+      "description": "Direct sender-traveler inquiry conversations."
+    },
+    "/conversations/{conversationId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/DirectMessage" },
+      "description": "Messages inside a direct conversation."
+    },
+    "/userPresence/{userId}": {
+      "schema": { "$ref": "#/entities/UserPresence" },
+      "description": "Online and last-active presence timestamps."
+    },
+    "/mail/{mailId}": {
+      "schema": { "$ref": "#/entities/EmailQueueItem" },
+      "description": "Transactional email queue processed by Trigger Email extension or Cloud Functions."
+    }
+  }
+}

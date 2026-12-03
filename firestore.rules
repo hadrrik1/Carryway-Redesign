@@ -1,0 +1,1147 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // =========================================================================
+    // PILLAR 1 & PHASE 4.1: Global Default-Deny Safety Net
+    // =========================================================================
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // =========================================================================
+    // PHASE 3: Global Hardened Primitives
+    // =========================================================================
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrappedAdmin() {
+      return isSignedIn()
+        && request.auth.token.email == 'hardikjoshi2512@gmail.com'
+        && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin()
+        || (isVerifiedUser() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isStr(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isOptionalId(val) {
+      return val is string && val.size() <= 128 && (val.size() == 0 || val.matches('^[a-zA-Z0-9_\\-]+$'));
+    }
+
+    // =========================================================================
+    // PILLAR 2: Standalone Validation Blueprints (Anti-Update-Gap)
+    // =========================================================================
+
+    function isOptionalIsoDate(val) {
+      return val is string && (val == '' || val.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$'));
+    }
+
+    function isValidPublicProfile(data) {
+      return data.keys().hasAll([
+        'uid', 'displayName', 'avatarUrl', 'homeCity', 'bio',
+        'verificationStatus', 'ratingAvg', 'reviewCount', 'completedDeliveries',
+        'preferredRole', 'isPublic', 'createdAt', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'uid', 'displayName', 'avatarUrl', 'homeCity', 'bio',
+        'verificationStatus', 'idExpiryDate', 'ratingAvg', 'reviewCount', 'completedDeliveries',
+        'preferredRole', 'isPublic', 'createdAt', 'updatedAt'
+      ])
+      && isValidId(data.uid)
+      && (data.uid == request.auth.uid || isAdmin())
+      && isStr(data.displayName, 1, 80)
+      && isStr(data.avatarUrl, 0, 500)
+      && isStr(data.homeCity, 0, 80)
+      && isStr(data.bio, 0, 300)
+      && data.verificationStatus in ['unverified', 'pending', 'verified', 'rejected']
+      && (!('idExpiryDate' in data) || isOptionalIsoDate(data.idExpiryDate))
+      && data.ratingAvg is number && data.ratingAvg >= 0 && data.ratingAvg <= 5
+      && data.reviewCount is number && data.reviewCount >= 0 && data.reviewCount <= 100000
+      && data.completedDeliveries is number && data.completedDeliveries >= 0 && data.completedDeliveries <= 100000
+      && data.preferredRole in ['sender', 'traveler']
+      && data.isPublic is bool
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidUserPrivate(data) {
+      return data.keys().hasAll([
+        'uid', 'email', 'phone', 'address', 'payoutMethod',
+        'notifyRouteMatches', 'notifyStatusUpdates', 'notifyMessages', 'notifyEscrow',
+        'createdAt', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'uid', 'email', 'phone', 'address', 'payoutMethod',
+        'notifyRouteMatches', 'notifyStatusUpdates', 'notifyMessages', 'notifyEscrow',
+        'idExpiryNotifiedFor', 'createdAt', 'updatedAt'
+      ])
+      && isValidId(data.uid)
+      && (data.uid == request.auth.uid || isAdmin())
+      && isStr(data.email, 0, 160)
+      && isStr(data.phone, 0, 40)
+      && isStr(data.address, 0, 200)
+      && isStr(data.payoutMethod, 0, 120)
+      && data.notifyRouteMatches is bool
+      && data.notifyStatusUpdates is bool
+      && data.notifyMessages is bool
+      && data.notifyEscrow is bool
+      && (!('idExpiryNotifiedFor' in data) || isOptionalIsoDate(data.idExpiryNotifiedFor))
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidAdminRecord(data) {
+      return data.keys().hasAll(['uid', 'grantedAt'])
+      && data.keys().hasOnly(['uid', 'grantedAt'])
+      && isValidId(data.uid)
+      && data.grantedAt is timestamp;
+    }
+
+    function isValidVerification(data) {
+      return data.keys().hasAll([
+        'userId', 'userName', 'documentType', 'documentLast4',
+        'issuingCountry', 'selfieConfirmed', 'status', 'adminNote',
+        'createdAt', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'userId', 'userName', 'documentType', 'documentLast4',
+        'issuingCountry', 'documentExpiryDate', 'documentFileName',
+        'documentMimeType', 'documentDataUrl', 'selfieConfirmed', 'status', 'adminNote',
+        'createdAt', 'updatedAt'
+      ])
+      && isValidId(data.userId)
+      && (data.userId == request.auth.uid || isAdmin())
+      && isStr(data.userName, 1, 80)
+      && data.documentType in ['passport', 'drivers_license', 'national_id']
+      && data.documentLast4 is string && data.documentLast4.size() == 4 && data.documentLast4.matches('^[a-zA-Z0-9]{4}$')
+      && isStr(data.issuingCountry, 2, 60)
+      && (!('documentExpiryDate' in data) || isOptionalIsoDate(data.documentExpiryDate))
+      && (!('documentFileName' in data) || isStr(data.documentFileName, 0, 160))
+      && (!('documentMimeType' in data) || data.documentMimeType in ['image/jpeg', 'image/png', 'application/pdf'])
+      && (!('documentDataUrl' in data) || isStr(data.documentDataUrl, 0, 920000))
+      && data.selfieConfirmed is bool
+      && data.status in ['pending', 'approved', 'rejected']
+      && isStr(data.adminNote, 0, 250)
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidUserPresence(data) {
+      return data.keys().hasAll(['uid', 'isOnline', 'lastActiveAt', 'updatedAt'])
+      && data.keys().hasOnly(['uid', 'isOnline', 'lastActiveAt', 'updatedAt'])
+      && isValidId(data.uid)
+      && data.isOnline is bool
+      && data.lastActiveAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidEmailQueueItem(data) {
+      return data.keys().hasAll([
+        'toUids', 'recipientId', 'actorId', 'emailType', 'actionUrl', 'message', 'createdAt'
+      ])
+      && data.keys().hasOnly([
+        'toUids', 'to', 'recipientId', 'actorId', 'emailType', 'actionUrl', 'message', 'createdAt'
+      ])
+      && data.toUids is list && data.toUids.size() == 1 && isValidId(data.toUids[0])
+      && data.toUids[0] == data.recipientId
+      && (!('to' in data) || (data.to is list && data.to.size() == 1 && isStr(data.to[0], 3, 160)))
+      && isValidId(data.recipientId)
+      && isValidId(data.actorId)
+      && data.emailType in ['new_message', 'id_expired']
+      && isStr(data.actionUrl, 1, 500)
+      && data.message is map
+      && data.message.keys().hasAll(['subject', 'text', 'html'])
+      && data.message.keys().hasOnly(['subject', 'text', 'html'])
+      && isStr(data.message.subject, 1, 160)
+      && isStr(data.message.text, 1, 2000)
+      && isStr(data.message.html, 1, 8000)
+      && data.createdAt is timestamp;
+    }
+
+    function isValidTravelTrip(data) {
+      return data.keys().hasAll([
+        'travelerId', 'travelerName', 'travelerAvatar', 'travelerVerified', 'travelerRating',
+        'originCity', 'destinationCity', 'departureDate', 'departureTime', 'arrivalDate',
+        'transportMode', 'availableSpaceKg', 'pricePerKgUsd', 'pickupArea', 'notes',
+        'status', 'visibility', 'createdAt', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'travelerId', 'travelerName', 'travelerAvatar', 'travelerVerified', 'travelerRating',
+        'originCity', 'destinationCity', 'departureDate', 'departureTime', 'arrivalDate',
+        'transportMode', 'availableSpaceKg', 'pricePerKgUsd', 'pickupArea', 'notes',
+        'status', 'visibility', 'createdAt', 'updatedAt'
+      ])
+      && isValidId(data.travelerId)
+      && (data.travelerId == request.auth.uid || isAdmin())
+      && isStr(data.travelerName, 1, 80)
+      && isStr(data.travelerAvatar, 0, 500)
+      && data.travelerVerified is bool
+      && data.travelerRating is number && data.travelerRating >= 0 && data.travelerRating <= 5
+      && isStr(data.originCity, 2, 80)
+      && isStr(data.destinationCity, 2, 80)
+      && isStr(data.departureDate, 8, 32)
+      && isStr(data.departureTime, 3, 20)
+      && isStr(data.arrivalDate, 8, 32)
+      && data.transportMode in ['flight', 'train', 'drive']
+      && data.availableSpaceKg is number && data.availableSpaceKg >= 0 && data.availableSpaceKg <= 100
+      && data.pricePerKgUsd is number && data.pricePerKgUsd >= 1 && data.pricePerKgUsd <= 500
+      && isStr(data.pickupArea, 2, 120)
+      && isStr(data.notes, 0, 400)
+      && data.status in ['active', 'full', 'completed', 'cancelled']
+      && data.visibility in ['public', 'private']
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidPackageListing(data) {
+      return data.keys().hasAll([
+        'senderId', 'senderName', 'senderAvatar', 'senderVerified',
+        'title', 'category', 'originCity', 'destinationCity', 'weightKg',
+        'dimensions', 'preferredPickupDate', 'preferredPickupWindow',
+        'offeredFeeUsd', 'notes', 'status', 'visibility', 'createdAt', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'senderId', 'senderName', 'senderAvatar', 'senderVerified',
+        'title', 'category', 'originCity', 'destinationCity', 'weightKg',
+        'dimensions', 'preferredPickupDate', 'preferredPickupWindow',
+        'offeredFeeUsd', 'notes', 'status', 'visibility', 'createdAt', 'updatedAt'
+      ])
+      && isValidId(data.senderId)
+      && isStr(data.senderName, 1, 80)
+      && isStr(data.senderAvatar, 0, 500)
+      && data.senderVerified is bool
+      && isStr(data.title, 3, 120)
+      && data.category in ['documents', 'clothing', 'family_care', 'electronics', 'gifts', 'other']
+      && isStr(data.originCity, 2, 80)
+      && isStr(data.destinationCity, 2, 80)
+      && data.weightKg is number && data.weightKg > 0 && data.weightKg <= 100
+      && isStr(data.dimensions, 2, 60)
+      && isStr(data.preferredPickupDate, 8, 32)
+      && isStr(data.preferredPickupWindow, 2, 60)
+      && data.offeredFeeUsd is number && data.offeredFeeUsd >= 5 && data.offeredFeeUsd <= 5000
+      && isStr(data.notes, 0, 400)
+      && data.status in ['open', 'matched', 'cancelled']
+      && data.visibility in ['public', 'private']
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function isOptionalNullableTimestamp(data, field) {
+      return !(field in data) || data[field] == null || data[field] is timestamp;
+    }
+
+    function isValidDelivery(data) {
+      return data.keys().hasAll([
+        'senderId', 'travelerId', 'senderName', 'travelerName',
+        'senderAvatar', 'travelerAvatar', 'tripId', 'packageId',
+        'packageTitle', 'originCity', 'destinationCity', 'weightKg',
+        'pickupWindow', 'etaLabel', 'amountUsd', 'platformFeeUsd',
+        'travelerPayoutUsd', 'escrowStatus', 'escrowReference', 'status',
+        'currentLocation', 'progressPercent', 'lastCheckpointNote',
+        'senderReviewed', 'travelerReviewed', 'createdAt', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'senderId', 'travelerId', 'senderName', 'travelerName',
+        'senderAvatar', 'travelerAvatar', 'tripId', 'packageId',
+        'packageTitle', 'originCity', 'destinationCity', 'weightKg',
+        'pickupWindow', 'etaLabel', 'amountUsd', 'platformFeeUsd',
+        'travelerPayoutUsd', 'escrowStatus', 'escrowReference', 'status',
+        'currentLocation', 'progressPercent', 'lastCheckpointNote',
+        'senderReviewed', 'travelerReviewed',
+        'senderLastReadAt', 'travelerLastReadAt', 'senderTypingAt', 'travelerTypingAt',
+        'createdAt', 'updatedAt'
+      ])
+      && isValidId(data.senderId)
+      && isValidId(data.travelerId)
+      && (data.senderId == request.auth.uid || data.travelerId == request.auth.uid || isAdmin())
+      && isStr(data.senderName, 1, 80)
+      && isStr(data.travelerName, 1, 80)
+      && isStr(data.senderAvatar, 0, 500)
+      && isStr(data.travelerAvatar, 0, 500)
+      && isOptionalId(data.tripId)
+      && isOptionalId(data.packageId)
+      && isStr(data.packageTitle, 3, 120)
+      && isStr(data.originCity, 2, 80)
+      && isStr(data.destinationCity, 2, 80)
+      && data.weightKg is number && data.weightKg > 0 && data.weightKg <= 100
+      && isStr(data.pickupWindow, 2, 80)
+      && isStr(data.etaLabel, 2, 80)
+      && data.amountUsd is number && data.amountUsd >= 5 && data.amountUsd <= 5000
+      && data.platformFeeUsd is number && data.platformFeeUsd >= 0 && data.platformFeeUsd <= 1000
+      && data.travelerPayoutUsd is number && data.travelerPayoutUsd >= 0 && data.travelerPayoutUsd <= 5000
+      && data.escrowStatus in ['pending_funding', 'funded_in_escrow', 'released', 'refunded', 'disputed']
+      && isStr(data.escrowReference, 4, 64)
+      && data.status in ['requested', 'accepted', 'rejected', 'picked_up', 'in_transit', 'arrived', 'delivered', 'completed', 'cancelled', 'disputed']
+      && isStr(data.currentLocation, 2, 120)
+      && data.progressPercent is number && data.progressPercent >= 0 && data.progressPercent <= 100
+      && isStr(data.lastCheckpointNote, 0, 240)
+      && data.senderReviewed is bool
+      && data.travelerReviewed is bool
+      && isOptionalNullableTimestamp(data, 'senderLastReadAt')
+      && isOptionalNullableTimestamp(data, 'travelerLastReadAt')
+      && isOptionalNullableTimestamp(data, 'senderTypingAt')
+      && isOptionalNullableTimestamp(data, 'travelerTypingAt')
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidChatMessage(data) {
+      return data.keys().hasAll([
+        'authorId', 'authorName', 'deliverySenderId', 'deliveryTravelerId', 'text', 'createdAt'
+      ])
+      && data.keys().hasOnly([
+        'authorId', 'authorName', 'deliverySenderId', 'deliveryTravelerId', 'text', 'createdAt'
+      ])
+      && isValidId(data.authorId)
+      && (data.authorId == request.auth.uid || isAdmin())
+      && isStr(data.authorName, 1, 80)
+      && isValidId(data.deliverySenderId)
+      && isValidId(data.deliveryTravelerId)
+      && isStr(data.text, 1, 1000)
+      && data.createdAt is timestamp;
+    }
+
+    function isValidCheckpoint(data) {
+      return data.keys().hasAll([
+        'actorId', 'deliverySenderId', 'deliveryTravelerId', 'status', 'location', 'note', 'createdAt'
+      ])
+      && data.keys().hasOnly([
+        'actorId', 'deliverySenderId', 'deliveryTravelerId', 'status', 'location', 'note', 'createdAt'
+      ])
+      && isValidId(data.actorId)
+      && (data.actorId == request.auth.uid || isAdmin())
+      && isValidId(data.deliverySenderId)
+      && isValidId(data.deliveryTravelerId)
+      && data.status in ['requested', 'accepted', 'picked_up', 'in_transit', 'arrived', 'delivered', 'completed', 'disputed', 'cancelled', 'rejected']
+      && isStr(data.location, 2, 120)
+      && isStr(data.note, 0, 240)
+      && data.createdAt is timestamp;
+    }
+
+    function isValidReview(data) {
+      return data.keys().hasAll([
+        'deliveryId', 'reviewerId', 'reviewerName', 'revieweeId', 'revieweeName',
+        'roleReviewed', 'rating', 'comment', 'visibility', 'createdAt'
+      ])
+      && data.keys().hasOnly([
+        'deliveryId', 'reviewerId', 'reviewerName', 'revieweeId', 'revieweeName',
+        'roleReviewed', 'rating', 'comment', 'visibility', 'createdAt'
+      ])
+      && isValidId(data.deliveryId)
+      && isValidId(data.reviewerId)
+      && (data.reviewerId == request.auth.uid || isAdmin())
+      && isStr(data.reviewerName, 1, 80)
+      && isValidId(data.revieweeId)
+      && isStr(data.revieweeName, 1, 80)
+      && data.roleReviewed in ['traveler', 'sender']
+      && data.rating is number && data.rating >= 1 && data.rating <= 5
+      && isStr(data.comment, 2, 500)
+      && data.visibility == 'public'
+      && data.createdAt is timestamp;
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll([
+        'recipientId', 'actorId', 'title', 'body', 'type', 'relatedId', 'read', 'createdAt'
+      ])
+      && data.keys().hasOnly([
+        'recipientId', 'actorId', 'title', 'body', 'type', 'relatedId', 'read', 'createdAt'
+      ])
+      && isValidId(data.recipientId)
+      && isValidId(data.actorId)
+      && isStr(data.title, 2, 120)
+      && isStr(data.body, 2, 300)
+      && data.type in ['route_match', 'booking_request', 'status_update', 'escrow_release', 'message', 'verification']
+      && isOptionalId(data.relatedId)
+      && data.read is bool
+      && data.createdAt is timestamp;
+    }
+
+    function isValidConversation(data) {
+      return data.keys().hasAll([
+        'senderId', 'travelerId', 'senderName', 'travelerName',
+        'senderAvatar', 'travelerAvatar', 'contextType', 'contextId',
+        'contextTitle', 'routeLabel', 'lastMessageText', 'lastMessageSenderId',
+        'createdAt', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'senderId', 'travelerId', 'senderName', 'travelerName',
+        'senderAvatar', 'travelerAvatar', 'contextType', 'contextId',
+        'contextTitle', 'routeLabel', 'lastMessageText', 'lastMessageSenderId',
+        'senderLastReadAt', 'travelerLastReadAt', 'senderTypingAt', 'travelerTypingAt',
+        'createdAt', 'updatedAt'
+      ])
+      && isValidId(data.senderId)
+      && isValidId(data.travelerId)
+      && (data.senderId == request.auth.uid || data.travelerId == request.auth.uid || isAdmin())
+      && isStr(data.senderName, 1, 80)
+      && isStr(data.travelerName, 1, 80)
+      && isStr(data.senderAvatar, 0, 500)
+      && isStr(data.travelerAvatar, 0, 500)
+      && data.contextType in ['trip', 'package', 'general']
+      && isOptionalId(data.contextId)
+      && isStr(data.contextTitle, 2, 140)
+      && isStr(data.routeLabel, 2, 120)
+      && isStr(data.lastMessageText, 0, 300)
+      && isOptionalId(data.lastMessageSenderId)
+      && isOptionalNullableTimestamp(data, 'senderLastReadAt')
+      && isOptionalNullableTimestamp(data, 'travelerLastReadAt')
+      && isOptionalNullableTimestamp(data, 'senderTypingAt')
+      && isOptionalNullableTimestamp(data, 'travelerTypingAt')
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidDirectMessage(data) {
+      return data.keys().hasAll([
+        'authorId', 'authorName', 'conversationSenderId', 'conversationTravelerId', 'text', 'createdAt'
+      ])
+      && data.keys().hasOnly([
+        'authorId', 'authorName', 'conversationSenderId', 'conversationTravelerId', 'text', 'createdAt'
+      ])
+      && isValidId(data.authorId)
+      && (data.authorId == request.auth.uid || isAdmin())
+      && isStr(data.authorName, 1, 80)
+      && isValidId(data.conversationSenderId)
+      && isValidId(data.conversationTravelerId)
+      && isStr(data.text, 1, 1000)
+      && data.createdAt is timestamp;
+    }
+
+    // =========================================================================
+    // COLLECTION 1: /publicProfiles/{userId} (Zero PII)
+    // =========================================================================
+    match /publicProfiles/{userId} {
+      allow get: if isSignedIn() && isValidId(userId)
+        && (existing().isPublic == true || userId == request.auth.uid || isAdmin());
+
+      allow list: if isSignedIn()
+        && (resource.data.isPublic == true || resource.data.uid == request.auth.uid || isBootstrappedAdmin());
+
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && isValidPublicProfile(incoming())
+        && incoming().uid == userId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          (userId == request.auth.uid && incoming().verificationStatus == 'unverified')
+          || isAdmin()
+        );
+
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isValidPublicProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action 1: Owner edits public bio/name/city/role
+          (
+            userId == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'avatarUrl', 'homeCity', 'bio', 'preferredRole', 'updatedAt'])
+          )
+          // Action 2: Owner submits identity verification (transitions only to pending)
+          || (
+            userId == request.auth.uid
+            && existing().verificationStatus in ['unverified', 'rejected']
+            && incoming().verificationStatus == 'pending'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['verificationStatus', 'updatedAt'])
+          )
+          // Action 2B: Owner's expired ID automatically downgrades verified -> unverified
+          || (
+            userId == request.auth.uid
+            && existing().verificationStatus == 'verified'
+            && incoming().verificationStatus == 'unverified'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['verificationStatus', 'updatedAt'])
+          )
+          // Action 3: Admin approves/rejects verification or updates profile stats
+          || isAdmin()
+        );
+
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    // =========================================================================
+    // COLLECTION 2: /userPrivate/{userId} (Strictly Isolated PII)
+    // =========================================================================
+    match /userPrivate/{userId} {
+      allow get: if isSignedIn() && isValidId(userId)
+        && (userId == request.auth.uid || isAdmin());
+
+      allow list: if isBootstrappedAdmin();
+
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && isValidUserPrivate(incoming())
+        && incoming().uid == userId
+        && userId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isValidUserPrivate(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            userId == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'email', 'phone', 'address', 'payoutMethod',
+              'notifyRouteMatches', 'notifyStatusUpdates', 'notifyMessages', 'notifyEscrow',
+              'idExpiryNotifiedFor', 'updatedAt'
+            ])
+          )
+          || isAdmin()
+        );
+
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    // =========================================================================
+    // COLLECTION 3: /admins/{adminUid}
+    // =========================================================================
+    match /admins/{adminUid} {
+      allow get: if isSignedIn() && isValidId(adminUid)
+        && (adminUid == request.auth.uid || isAdmin());
+
+      allow list: if isBootstrappedAdmin();
+
+      allow create: if isBootstrappedAdmin()
+        && isValidId(adminUid)
+        && isValidAdminRecord(incoming())
+        && incoming().uid == adminUid
+        && incoming().grantedAt == request.time;
+
+      allow update: if isBootstrappedAdmin()
+        && isValidId(adminUid)
+        && isValidAdminRecord(incoming())
+        && incoming().uid == existing().uid;
+
+      allow delete: if isBootstrappedAdmin() && isValidId(adminUid);
+    }
+
+    // =========================================================================
+    // COLLECTION 4: /verifications/{verificationId}
+    // =========================================================================
+    match /verifications/{verificationId} {
+      allow get: if isSignedIn() && isValidId(verificationId)
+        && (existing().userId == request.auth.uid || isAdmin());
+
+      allow list: if isSignedIn()
+        && (resource.data.userId == request.auth.uid || isAdmin());
+
+      allow create: if isVerifiedUser()
+        && isValidId(verificationId)
+        && isValidVerification(incoming())
+        && incoming().status == 'pending'
+        && incoming().adminNote == ''
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (incoming().userId == request.auth.uid || isAdmin());
+
+      allow update: if isVerifiedUser()
+        && isValidId(verificationId)
+        && isValidVerification(incoming())
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Strictly Admin-only verification decisions (terminal lock for non-admins)
+          isAdmin()
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminNote', 'updatedAt'])
+        );
+
+      allow delete: if isAdmin() && isValidId(verificationId);
+    }
+
+    // =========================================================================
+    // COLLECTION 5: /trips/{tripId}
+    // =========================================================================
+    match /trips/{tripId} {
+      allow get: if isSignedIn() && isValidId(tripId)
+        && (existing().visibility == 'public' || existing().travelerId == request.auth.uid || isAdmin());
+
+      allow list: if isSignedIn()
+        && (resource.data.visibility == 'public' || resource.data.travelerId == request.auth.uid || isBootstrappedAdmin());
+
+      allow create: if isVerifiedUser()
+        && isValidId(tripId)
+        && isValidTravelTrip(incoming())
+        && incoming().status == 'active'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (incoming().travelerId == request.auth.uid || isAdmin());
+
+      allow update: if isVerifiedUser()
+        && isValidId(tripId)
+        && isValidTravelTrip(incoming())
+        && incoming().travelerId == existing().travelerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action 1: Traveler updates active trip details or cancels
+          (
+            existing().travelerId == request.auth.uid
+            && existing().status in ['active', 'full']
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'originCity', 'destinationCity', 'transportMode',
+              'availableSpaceKg', 'pricePerKgUsd', 'departureDate', 'departureTime',
+              'arrivalDate', 'pickupArea', 'notes', 'status', 'visibility', 'updatedAt'
+            ])
+          )
+          // Action 2: Admin override
+          || isAdmin()
+        );
+
+      allow delete: if isVerifiedUser() && isValidId(tripId)
+        && ((existing().travelerId == request.auth.uid && existing().status == 'cancelled') || isAdmin());
+    }
+
+    // =========================================================================
+    // COLLECTION 6: /packages/{packageId}
+    // =========================================================================
+    match /packages/{packageId} {
+      allow get: if isSignedIn() && isValidId(packageId)
+        && (existing().visibility == 'public' || existing().senderId == request.auth.uid || isAdmin());
+
+      allow list: if isSignedIn()
+        && (resource.data.visibility == 'public' || resource.data.senderId == request.auth.uid || isBootstrappedAdmin());
+
+      allow create: if isVerifiedUser()
+        && isValidId(packageId)
+        && isValidPackageListing(incoming())
+        && incoming().status == 'open'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (incoming().senderId == request.auth.uid || isAdmin());
+
+      allow update: if isVerifiedUser()
+        && isValidId(packageId)
+        && isValidPackageListing(incoming())
+        && incoming().senderId == existing().senderId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action 1: Sender edits or cancels own open listing
+          (
+            existing().senderId == request.auth.uid
+            && existing().status == 'open'
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'category', 'weightKg', 'dimensions', 'preferredPickupDate',
+              'preferredPickupWindow', 'offeredFeeUsd', 'notes', 'status', 'visibility', 'updatedAt'
+            ])
+          )
+          // Action 2: Verified traveler claims an open package listing
+          || (
+            existing().status == 'open'
+            && existing().senderId != request.auth.uid
+            && incoming().status == 'matched'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+          // Action 3: Admin override
+          || isAdmin()
+        );
+
+      allow delete: if isVerifiedUser() && isValidId(packageId)
+        && ((existing().senderId == request.auth.uid && existing().status == 'cancelled') || isAdmin());
+    }
+
+    // =========================================================================
+    // COLLECTION 7: /deliveries/{deliveryId} (Escrow + Live Tracking)
+    // =========================================================================
+    match /deliveries/{deliveryId} {
+      allow get: if isSignedIn() && isValidId(deliveryId)
+        && (existing().senderId == request.auth.uid || existing().travelerId == request.auth.uid || isAdmin());
+
+      allow list: if isSignedIn()
+        && (
+          resource.data.senderId == request.auth.uid
+          || resource.data.travelerId == request.auth.uid
+          || isAdmin()
+        );
+
+      allow create: if isVerifiedUser()
+        && isValidId(deliveryId)
+        && isValidDelivery(incoming())
+        && incoming().senderReviewed == false
+        && incoming().travelerReviewed == false
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          // Sender requests a traveler's trip and funds escrow
+          (
+            incoming().senderId == request.auth.uid
+            && incoming().status == 'requested'
+            && incoming().escrowStatus in ['pending_funding', 'funded_in_escrow']
+          )
+          // Traveler accepts an open package listing
+          || (
+            incoming().travelerId == request.auth.uid
+            && incoming().status == 'accepted'
+            && incoming().escrowStatus == 'pending_funding'
+          )
+          // Admin seeding / operational creation
+          || isAdmin()
+        );
+
+      allow update: if isVerifiedUser()
+        && isValidId(deliveryId)
+        && isValidDelivery(incoming())
+        && incoming().senderId == existing().senderId
+        && incoming().travelerId == existing().travelerId
+        && incoming().tripId == existing().tripId
+        && incoming().packageId == existing().packageId
+        && incoming().amountUsd == existing().amountUsd
+        && incoming().platformFeeUsd == existing().platformFeeUsd
+        && incoming().travelerPayoutUsd == existing().travelerPayoutUsd
+        && incoming().createdAt == existing().createdAt
+        && (
+          // Chat read receipt & typing indicator updates (keep updatedAt unchanged)
+          (
+            incoming().updatedAt == existing().updatedAt
+            && (
+              (
+                existing().senderId == request.auth.uid
+                && incoming().diff(existing()).affectedKeys().hasOnly(['senderLastReadAt', 'senderTypingAt'])
+              )
+              || (
+                existing().travelerId == request.auth.uid
+                && incoming().diff(existing()).affectedKeys().hasOnly(['travelerLastReadAt', 'travelerTypingAt'])
+              )
+            )
+          )
+          || (
+            incoming().updatedAt == request.time
+            && (
+          // Action 1: Sender funds pending escrow
+          (
+            existing().senderId == request.auth.uid
+            && existing().status in ['requested', 'accepted']
+            && existing().escrowStatus == 'pending_funding'
+            && incoming().escrowStatus == 'funded_in_escrow'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['escrowStatus', 'escrowReference', 'updatedAt'])
+          )
+          // Action 1B: Sender edits package details on active (non-terminal) shipment
+          || (
+            existing().senderId == request.auth.uid
+            && existing().status in ['requested', 'accepted', 'picked_up', 'in_transit', 'arrived', 'delivered']
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'packageTitle', 'weightKg', 'pickupWindow', 'originCity', 'destinationCity', 'lastCheckpointNote', 'updatedAt'
+            ])
+          )
+          // Action 2: Traveler accepts or rejects a requested delivery
+          || (
+            existing().travelerId == request.auth.uid
+            && existing().status == 'requested'
+            && incoming().status in ['accepted', 'rejected']
+            && (
+              (incoming().status == 'accepted' && incoming().escrowStatus == existing().escrowStatus)
+              || (incoming().status == 'rejected' && incoming().escrowStatus == 'refunded')
+            )
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'escrowStatus', 'currentLocation', 'progressPercent', 'lastCheckpointNote', 'updatedAt'
+            ])
+          )
+          // Action 3: Traveler advances live tracking strictly in order (escrow must be funded)
+          || (
+            existing().travelerId == request.auth.uid
+            && existing().escrowStatus == 'funded_in_escrow'
+            && (
+              (existing().status == 'accepted' && incoming().status == 'picked_up')
+              || (existing().status == 'picked_up' && incoming().status == 'in_transit')
+              || (existing().status == 'in_transit' && incoming().status in ['in_transit', 'arrived'])
+              || (existing().status == 'arrived' && incoming().status == 'delivered')
+            )
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'currentLocation', 'progressPercent', 'lastCheckpointNote', 'etaLabel', 'updatedAt'
+            ])
+          )
+          // Action 4: Sender confirms safe receipt upon drop-off -> Automated Escrow Release
+          || (
+            existing().senderId == request.auth.uid
+            && existing().status == 'delivered'
+            && existing().escrowStatus == 'funded_in_escrow'
+            && incoming().status == 'completed'
+            && incoming().escrowStatus == 'released'
+            && incoming().progressPercent == 100
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'escrowStatus', 'progressPercent', 'lastCheckpointNote', 'updatedAt'
+            ])
+          )
+          // Action 5: Sender cancels before pickup -> Escrow Refunded
+          || (
+            existing().senderId == request.auth.uid
+            && existing().status in ['requested', 'accepted']
+            && incoming().status == 'cancelled'
+            && incoming().escrowStatus == 'refunded'
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'escrowStatus', 'lastCheckpointNote', 'updatedAt'
+            ])
+          )
+          // Action 6: Either participant opens a dispute before terminal state
+          || (
+            (existing().senderId == request.auth.uid || existing().travelerId == request.auth.uid)
+            && existing().status in ['accepted', 'picked_up', 'in_transit', 'arrived', 'delivered']
+            && incoming().status == 'disputed'
+            && incoming().escrowStatus == 'disputed'
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'escrowStatus', 'lastCheckpointNote', 'updatedAt'
+            ])
+          )
+          // Action 7: Post-completion review flags (does not reopen terminal status)
+          || (
+            existing().status == 'completed'
+            && existing().senderId == request.auth.uid
+            && existing().senderReviewed == false
+            && incoming().senderReviewed == true
+            && incoming().diff(existing()).affectedKeys().hasOnly(['senderReviewed', 'updatedAt'])
+          )
+          || (
+            existing().status == 'completed'
+            && existing().travelerId == request.auth.uid
+            && existing().travelerReviewed == false
+            && incoming().travelerReviewed == true
+            && incoming().diff(existing()).affectedKeys().hasOnly(['travelerReviewed', 'updatedAt'])
+          )
+          // Action 8: Admin dispute resolution / operational override
+          || (
+            isAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'escrowStatus', 'currentLocation', 'progressPercent',
+              'lastCheckpointNote', 'etaLabel', 'updatedAt'
+            ])
+          )
+            )
+          )
+        );
+
+      allow delete: if isVerifiedUser() && isValidId(deliveryId)
+        && (
+          (existing().senderId == request.auth.uid && existing().status in ['cancelled', 'rejected'])
+          || isAdmin()
+        );
+
+      // =======================================================================
+      // SUBCOLLECTION 7A: /deliveries/{deliveryId}/messages/{messageId}
+      // PILLAR 1 MASTER GATE + PILLAR 8 SECURE LIST
+      // =======================================================================
+      match /messages/{messageId} {
+        allow get: if isSignedIn() && isValidId(deliveryId) && isValidId(messageId)
+          && (
+            get(/databases/$(database)/documents/deliveries/$(deliveryId)).data.senderId == request.auth.uid
+            || get(/databases/$(database)/documents/deliveries/$(deliveryId)).data.travelerId == request.auth.uid
+            || isAdmin()
+          );
+
+        allow list: if isSignedIn()
+          && (
+            resource.data.deliverySenderId == request.auth.uid
+            || resource.data.deliveryTravelerId == request.auth.uid
+            || isBootstrappedAdmin()
+          );
+
+        allow create: if isVerifiedUser()
+          && isValidId(deliveryId)
+          && isValidId(messageId)
+          && isValidChatMessage(incoming())
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/deliveries/$(deliveryId))
+          && incoming().deliverySenderId == get(/databases/$(database)/documents/deliveries/$(deliveryId)).data.senderId
+          && incoming().deliveryTravelerId == get(/databases/$(database)/documents/deliveries/$(deliveryId)).data.travelerId
+          && (
+            request.auth.uid == incoming().deliverySenderId
+            || request.auth.uid == incoming().deliveryTravelerId
+            || isAdmin()
+          );
+
+        allow update: if false;
+        allow delete: if isAdmin() && isValidId(deliveryId) && isValidId(messageId);
+      }
+
+      // =======================================================================
+      // SUBCOLLECTION 7B: /deliveries/{deliveryId}/checkpoints/{checkpointId}
+      // PILLAR 1 MASTER GATE + PILLAR 8 SECURE LIST
+      // =======================================================================
+      match /checkpoints/{checkpointId} {
+        allow get: if isSignedIn() && isValidId(deliveryId) && isValidId(checkpointId)
+          && (
+            get(/databases/$(database)/documents/deliveries/$(deliveryId)).data.senderId == request.auth.uid
+            || get(/databases/$(database)/documents/deliveries/$(deliveryId)).data.travelerId == request.auth.uid
+            || isAdmin()
+          );
+
+        allow list: if isSignedIn()
+          && (
+            resource.data.deliverySenderId == request.auth.uid
+            || resource.data.deliveryTravelerId == request.auth.uid
+            || isBootstrappedAdmin()
+          );
+
+        allow create: if isVerifiedUser()
+          && isValidId(deliveryId)
+          && isValidId(checkpointId)
+          && isValidCheckpoint(incoming())
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/deliveries/$(deliveryId))
+          && incoming().deliverySenderId == get(/databases/$(database)/documents/deliveries/$(deliveryId)).data.senderId
+          && incoming().deliveryTravelerId == get(/databases/$(database)/documents/deliveries/$(deliveryId)).data.travelerId
+          && (
+            request.auth.uid == incoming().deliverySenderId
+            || request.auth.uid == incoming().deliveryTravelerId
+            || isAdmin()
+          );
+
+        allow update: if false;
+        allow delete: if isAdmin() && isValidId(deliveryId) && isValidId(checkpointId);
+      }
+    }
+
+    // =========================================================================
+    // COLLECTION 8: /reviews/{reviewId}
+    // =========================================================================
+    match /reviews/{reviewId} {
+      allow get: if isSignedIn() && isValidId(reviewId)
+        && (existing().visibility == 'public' || existing().reviewerId == request.auth.uid || isAdmin());
+
+      allow list: if isSignedIn()
+        && (
+          resource.data.visibility == 'public'
+          || resource.data.revieweeId == request.auth.uid
+          || resource.data.reviewerId == request.auth.uid
+          || isBootstrappedAdmin()
+        );
+
+      allow create: if isVerifiedUser()
+        && isValidId(reviewId)
+        && isValidReview(incoming())
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/deliveries/$(incoming().deliveryId))
+        && (
+          (
+            get(/databases/$(database)/documents/deliveries/$(incoming().deliveryId)).data.status == 'completed'
+            && (
+              get(/databases/$(database)/documents/deliveries/$(incoming().deliveryId)).data.senderId == request.auth.uid
+              || get(/databases/$(database)/documents/deliveries/$(incoming().deliveryId)).data.travelerId == request.auth.uid
+            )
+          )
+          || isAdmin()
+        );
+
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(reviewId);
+    }
+
+    // =========================================================================
+    // COLLECTION 9: /notifications/{notificationId}
+    // =========================================================================
+    match /notifications/{notificationId} {
+      allow get: if isSignedIn() && isValidId(notificationId)
+        && (existing().recipientId == request.auth.uid || isAdmin());
+
+      allow list: if isSignedIn()
+        && (resource.data.recipientId == request.auth.uid || isBootstrappedAdmin());
+
+      allow create: if isVerifiedUser()
+        && isValidId(notificationId)
+        && isValidNotification(incoming())
+        && (incoming().actorId == request.auth.uid || isAdmin())
+        && incoming().read == false
+        && incoming().createdAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(notificationId)
+        && isValidNotification(incoming())
+        && incoming().recipientId == existing().recipientId
+        && incoming().actorId == existing().actorId
+        && incoming().createdAt == existing().createdAt
+        && (
+          (
+            existing().recipientId == request.auth.uid
+            && incoming().read == true
+            && incoming().diff(existing()).affectedKeys().hasOnly(['read'])
+          )
+          || isAdmin()
+        );
+
+      allow delete: if isVerifiedUser() && isValidId(notificationId)
+        && (existing().recipientId == request.auth.uid || isAdmin());
+    }
+
+    // =========================================================================
+    // COLLECTION 10: /conversations/{conversationId} (Direct Pre-Booking & Follow-up Chat)
+    // =========================================================================
+    match /conversations/{conversationId} {
+      allow get: if isSignedIn() && isValidId(conversationId)
+        && (existing().senderId == request.auth.uid || existing().travelerId == request.auth.uid || isAdmin());
+
+      allow list: if isSignedIn()
+        && (
+          resource.data.senderId == request.auth.uid
+          || resource.data.travelerId == request.auth.uid
+          || isBootstrappedAdmin()
+        );
+
+      allow create: if isVerifiedUser()
+        && isValidId(conversationId)
+        && isValidConversation(incoming())
+        && (incoming().senderId == request.auth.uid || incoming().travelerId == request.auth.uid || isAdmin())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(conversationId)
+        && isValidConversation(incoming())
+        && incoming().senderId == existing().senderId
+        && incoming().travelerId == existing().travelerId
+        && incoming().contextType == existing().contextType
+        && incoming().contextId == existing().contextId
+        && incoming().createdAt == existing().createdAt
+        && (
+          (
+            incoming().updatedAt == existing().updatedAt
+            && (
+              (
+                existing().senderId == request.auth.uid
+                && incoming().diff(existing()).affectedKeys().hasOnly(['senderLastReadAt', 'senderTypingAt'])
+              )
+              || (
+                existing().travelerId == request.auth.uid
+                && incoming().diff(existing()).affectedKeys().hasOnly(['travelerLastReadAt', 'travelerTypingAt'])
+              )
+            )
+          )
+          || (
+            incoming().updatedAt == request.time
+            && (
+              (
+                existing().senderId == request.auth.uid
+                && incoming().diff(existing()).affectedKeys().hasOnly([
+                  'lastMessageText', 'lastMessageSenderId', 'senderTypingAt', 'senderLastReadAt', 'updatedAt'
+                ])
+              )
+              || (
+                existing().travelerId == request.auth.uid
+                && incoming().diff(existing()).affectedKeys().hasOnly([
+                  'lastMessageText', 'lastMessageSenderId', 'travelerTypingAt', 'travelerLastReadAt', 'updatedAt'
+                ])
+              )
+              || isAdmin()
+            )
+          )
+        );
+
+      allow delete: if isAdmin() && isValidId(conversationId);
+
+      // =======================================================================
+      // SUBCOLLECTION 10A: /conversations/{conversationId}/messages/{messageId}
+      // PILLAR 1 MASTER GATE + PILLAR 8 SECURE LIST
+      // =======================================================================
+      match /messages/{messageId} {
+        allow get: if isSignedIn() && isValidId(conversationId) && isValidId(messageId)
+          && (
+            get(/databases/$(database)/documents/conversations/$(conversationId)).data.senderId == request.auth.uid
+            || get(/databases/$(database)/documents/conversations/$(conversationId)).data.travelerId == request.auth.uid
+            || isAdmin()
+          );
+
+        allow list: if isSignedIn()
+          && (
+            resource.data.conversationSenderId == request.auth.uid
+            || resource.data.conversationTravelerId == request.auth.uid
+            || isBootstrappedAdmin()
+          );
+
+        allow create: if isVerifiedUser()
+          && isValidId(conversationId)
+          && isValidId(messageId)
+          && isValidDirectMessage(incoming())
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/conversations/$(conversationId))
+          && incoming().conversationSenderId == get(/databases/$(database)/documents/conversations/$(conversationId)).data.senderId
+          && incoming().conversationTravelerId == get(/databases/$(database)/documents/conversations/$(conversationId)).data.travelerId
+          && (
+            request.auth.uid == incoming().conversationSenderId
+            || request.auth.uid == incoming().conversationTravelerId
+            || isAdmin()
+          );
+
+        allow update: if false;
+        allow delete: if isAdmin() && isValidId(conversationId) && isValidId(messageId);
+      }
+    }
+
+    // =========================================================================
+    // COLLECTION 11: /userPresence/{userId} (Non-PII Online / Idle Presence)
+    // =========================================================================
+    match /userPresence/{userId} {
+      allow get: if isSignedIn() && isValidId(userId);
+
+      allow list: if isBootstrappedAdmin();
+
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && isValidUserPresence(incoming())
+        && incoming().uid == userId
+        && userId == request.auth.uid
+        && incoming().lastActiveAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isValidUserPresence(incoming())
+        && incoming().uid == existing().uid
+        && userId == request.auth.uid
+        && incoming().lastActiveAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    // =========================================================================
+    // COLLECTION 12: /mail/{mailId} (Transactional Email Queue — Trigger Email)
+    // =========================================================================
+    match /mail/{mailId} {
+      allow get: if isSignedIn() && isValidId(mailId)
+        && (existing().recipientId == request.auth.uid || isAdmin());
+
+      allow list: if isBootstrappedAdmin();
+
+      allow create: if isVerifiedUser()
+        && isValidId(mailId)
+        && isValidEmailQueueItem(incoming())
+        && (incoming().actorId == request.auth.uid || isAdmin())
+        && incoming().createdAt == request.time;
+
+      allow update: if isAdmin() && isValidId(mailId);
+
+      allow delete: if isAdmin() && isValidId(mailId);
+    }
+  }
+}

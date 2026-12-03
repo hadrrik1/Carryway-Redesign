@@ -1,0 +1,6 @@
+{
+  "name": "CarryWay",
+  "description": "Peer-to-peer travel courier platform connecting verified travelers with package senders across cities, featuring escrow protection, live parcel tracking, and secure real-time chat.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
