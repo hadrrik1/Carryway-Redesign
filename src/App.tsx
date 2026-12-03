@@ -1006,7 +1006,7 @@ export default function App() {
 
       {/* Multi-Role Switcher */}
       <div className="px-4 py-4 border-b border-white/10">
-        <p className="px-1 text-[13px] font-medium text-slate-400 mb-2">Workspace role</p>
+        <p className="px-1 text-[13px] font-medium text-slate-400 mb-2">Change Roles</p>
         <div
           className={`grid gap-1 p-1 bg-[#12243D] border border-white/10 rounded-xl ${
             isAdmin ? 'grid-cols-3' : 'grid-cols-2'
